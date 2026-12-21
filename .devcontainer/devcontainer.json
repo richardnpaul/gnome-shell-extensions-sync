@@ -17,6 +17,7 @@
     "-v",
     "/tmp/.X11-unix:/tmp/.X11-unix:ro"
   ],
+  "mounts": ["source=claude-code-history-${devcontainerId},target=/home/vscode/.claude/projects,type=volume"],
   "containerEnv": {
     "GI_TYPELIB_PATH": "/usr/lib/gnome-shell/girepository-1.0",
     "SHELL": "/bin/bash"
@@ -33,11 +34,12 @@
         "typescript.tsdk": "node_modules/typescript/lib"
       },
       "extensions": [
+        "anthropic.claude-code",
         "dbaeumer.vscode-eslint",
         "esbenp.prettier-vscode",
-        "vitest.explorer",
         "redhat.vscode-yaml",
-        "streetsidesoftware.code-spell-checker"
+        "streetsidesoftware.code-spell-checker",
+        "vitest.explorer"
       ]
     }
   },

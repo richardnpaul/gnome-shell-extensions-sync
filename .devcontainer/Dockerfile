@@ -37,3 +37,6 @@ ENV PATH="/home/vscode/.local/bin:${PATH}"
 RUN pipx install pre-commit \
     && pipx install shexli \
     && pipx ensurepath
+
+# Pre-create the Claude Code history mount point so the named volume is owned by vscode
+RUN mkdir -p /home/vscode/.claude/projects
