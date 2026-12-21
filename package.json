@@ -67,12 +67,12 @@
     "rollup-plugin-cleanup": "^3.2.1",
     "tslib": "^2.8.1",
     "typescript": "^5.9.3",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "vitest": "^4.1.12"
   },
   "dependencies": {
     "events": "^3.3.0",
-    "fast-xml-parser": "^5.11.2"
+    "fast-xml-parser": "^5.12.1"
   },
   "overrides": {
     "qs": "^6.16.1"
