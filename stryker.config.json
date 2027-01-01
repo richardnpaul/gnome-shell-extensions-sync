@@ -5,7 +5,7 @@
   "testRunner": "vitest",
   "inPlace": true,
   "coverageAnalysis": "perTest",
-  "mutate": ["src/**/*.ts", "!src/index.d.ts"],
+  "mutate": ["src/**/*.ts", "!src/**/*.d.ts"],
   "thresholds": {
     "high": 100,
     "low": 100,

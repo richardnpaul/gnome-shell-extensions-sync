@@ -133,3 +133,42 @@ jobs:
             podman exec "${POD}" journalctl -b -o short-precise --no-pager | grep -E "extensions-sync|gnome-shell" | tail -n 80 || true
             exit 1
           fi
+
+          APP_ID="org.gnome.Shell.Extensions.ExtensionsSync"
+          APP_PATH="/org/gnome/Shell/Extensions/ExtensionsSync"
+
+          app_owner() {
+            run_in_pod gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+              --method org.freedesktop.DBus.NameHasOwner "${APP_ID}"
+          }
+
+          echo "Verifying the extension spawned the sync app..."
+          for _ in $(seq 1 20); do
+            [ "$(app_owner)" = "(true,)" ] && break
+            sleep 0.5
+          done
+          if [ "$(app_owner)" != "(true,)" ]; then
+            echo "ERROR: Sync app did not start in GNOME ${{ matrix.gnome-version }}!"
+            podman exec "${POD}" journalctl -b -o short-precise --no-pager | grep -E "extensions-sync|ExtensionsSync|gjs" | tail -n 80 || true
+            exit 1
+          fi
+
+          BUSY=$(run_in_pod gdbus call --session --dest "${APP_ID}" --object-path "${APP_PATH}" \
+            --method org.freedesktop.DBus.Properties.Get "${APP_ID}" Busy)
+          echo "Busy: ${BUSY}"
+          if [ "${BUSY}" != "(<false>,)" ]; then
+            echo "ERROR: Sync app is not idle in GNOME ${{ matrix.gnome-version }}!"
+            exit 1
+          fi
+
+          echo "Disabling extension and verifying the sync app quits..."
+          run_in_pod gsettings set org.gnome.shell enabled-extensions "[]"
+          for _ in $(seq 1 20); do
+            [ "$(app_owner)" = "(false,)" ] && break
+            sleep 0.5
+          done
+          if [ "$(app_owner)" != "(false,)" ]; then
+            echo "ERROR: Sync app still running after disable in GNOME ${{ matrix.gnome-version }}!"
+            exit 1
+          fi
+          echo "SUCCESS: D-Bus app lifecycle verified in GNOME ${{ matrix.gnome-version }}!"

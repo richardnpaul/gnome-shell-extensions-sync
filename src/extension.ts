@@ -1,93 +1,84 @@
-import { Api } from '@esync/api';
-import { Data } from '@esync/data';
-import { StatusMenu } from '@esync/panel/statusMenu';
-import { loadInterfaceXML, setCurrentExtension } from '@esync/shell';
-import { Sync } from '@esync/sync';
-import { logger } from '@esync/utils';
-import { DBus, DBusExportedObject } from '@gi-types/gio2';
-import { EventEmitter } from 'events';
-import { SyncEvent } from '@esync/api/types';
+/**
+ * The GNOME Shell side of Extensions Sync. It only shows the panel menu and
+ * notifications, starts the separate app and talks to it over D-Bus. All sync
+ * logic lives in `app/`.
+ */
+import type Gio from 'gi://Gio';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
-import { CredentialStorePort } from '@esync/core/ports';
-import { SecretCredentialStore } from '@esync/platform/credentials/secretCredentialStore';
-import { CredentialMigrator } from '@esync/platform/credentials/credentialMigration';
+import { BUSY_ERROR, Operation, OperationResult } from './shared/dbus.js';
+import { logger } from './shared/utils.js';
+import { AppLauncher } from './shell/appLauncher.js';
+import { Notifier } from './shell/notifier.js';
+import { StatusMenu } from './shell/statusMenu.js';
+import { SyncClient } from './shell/syncClient.js';
 
-const debug = logger('extension');
+const log = logger('extension');
+
+/** What one enable() created; a request only acts while it is still current. */
+interface Session {
+  launcher: AppLauncher;
+  client: SyncClient;
+  notifier: Notifier;
+}
 
 export default class SyncExtension extends Extension {
-  private sync?: Sync;
+  private settings: Gio.Settings | null = null;
+  private launcher?: AppLauncher;
+  private client?: SyncClient;
+  private notifier?: Notifier;
   private statusMenu?: StatusMenu;
-  private api?: Api;
-  private eventEmitter?: EventEmitter;
-  private data?: Data;
-  private dbus?: DBusExportedObject;
-  private credentialStore?: CredentialStorePort;
 
-  constructor(metadata: any) {
-    super(metadata);
+  override enable(): void {
     this.initTranslations();
-    setCurrentExtension(this);
-    debug('extension is initialized');
+    this.settings = this.getSettings();
+    const notifier = new Notifier(this.settings);
+    this.notifier = notifier;
+
+    const launcher = new AppLauncher(this.path);
+    this.launcher = launcher;
+    launcher.start().catch((error) => {
+      if (this.launcher === launcher) log.warn(`cannot start the sync app: ${error}`);
+    });
+
+    const client = new SyncClient({
+      onBusyChanged: (busy) => this.statusMenu?.setBusy(busy),
+      onFinished: (operation, result) => this.notifier?.notify(operation, result),
+    });
+    this.client = client;
+    client.connect().catch((error) => log.warn(`cannot connect to the sync app: ${error}`));
+
+    const session: Session = { launcher, client, notifier };
+    this.statusMenu = new StatusMenu(this.path, this.settings, {
+      upload: () => this.request(Operation.SAVE, session),
+      download: () => this.request(Operation.READ, session),
+      preferences: () => this.openPreferences(),
+    });
   }
 
-  save(): void {
-    if (this.eventEmitter) {
-      this.eventEmitter.emit(SyncEvent.SAVE);
-    }
+  override disable(): void {
+    this.statusMenu?.destroy();
+    this.statusMenu = undefined;
+    this.client?.destroy();
+    this.client = undefined;
+    // The app finishes any sync in progress, then exits.
+    this.launcher?.stop();
+    this.launcher = undefined;
+    this.notifier = undefined;
+    // shexli (EGO-L-005) recognises only `null` as a release for this field.
+    this.settings = null;
   }
 
-  read(): void {
-    if (this.eventEmitter) {
-      this.eventEmitter.emit(SyncEvent.READ);
+  private async request(operation: Operation, { launcher, client, notifier }: Session): Promise<void> {
+    if (this.launcher !== launcher) return;
+    try {
+      // Restart the app if it is not running, e.g. after a crash.
+      if (!client.running) await launcher.start();
+      await (operation === Operation.SAVE ? client.save() : client.read());
+    } catch (error) {
+      if (this.launcher !== launcher) return; // disabled meanwhile
+      if (String(error).includes(BUSY_ERROR)) return;
+      log.warn(`${operation} request failed: ${error}`);
+      notifier.notify(operation, OperationResult.FAILURE);
     }
-  }
-
-  enable(credentialStore?: CredentialStorePort): void {
-    setCurrentExtension(this);
-    this.credentialStore = credentialStore || new SecretCredentialStore();
-    const migrator = new CredentialMigrator(this.getSettings(), this.credentialStore);
-    migrator.migrate().catch((error) => debug(`credential migration error: ${error}`));
-
-    this.eventEmitter = new EventEmitter();
-    this.data = new Data();
-    this.api = new Api(this.eventEmitter, this.data, undefined, this.credentialStore);
-    this.sync = new Sync(this.eventEmitter, this.data);
-    this.statusMenu = new StatusMenu(this.eventEmitter);
-
-    const iface = loadInterfaceXML('com.github.richardnpaul.ExtensionsSync');
-    if (iface) {
-      this.dbus = DBusExportedObject.wrapJSObject(iface, this);
-      this.dbus.export(DBus.session, '/com/github/richardnpaul/ExtensionsSync');
-    }
-
-    this.sync.start();
-    this.statusMenu.show();
-    debug('extension is enabled');
-  }
-
-  disable(): void {
-    if (this.sync) {
-      this.sync.stop();
-      this.sync = undefined;
-    }
-    if (this.statusMenu) {
-      this.statusMenu.destroy();
-      this.statusMenu = undefined;
-    }
-    if (this.dbus) {
-      this.dbus.unexport();
-      this.dbus = undefined;
-    }
-    if (this.api) {
-      this.api.destroy();
-      this.api = undefined;
-    }
-    if (this.data) {
-      this.data.destroy();
-      this.data = undefined;
-    }
-    this.credentialStore = undefined;
-    this.eventEmitter = undefined;
-    debug('extension is disabled');
   }
 }

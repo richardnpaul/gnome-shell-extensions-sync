@@ -9,7 +9,7 @@ msgstr ""
 "Project-Id-Version: Extensions Sync 1\n"
 "Report-Msgid-Bugs-To: https://github.com/richardnpaul/gnome-shell-extensions-"
 "sync/issues\n"
-"POT-Creation-Date: 2026-10-12 15:59+0100\n"
+"POT-Creation-Date: 2026-12-21 22:31+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,248 +18,182 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/panel/statusMenu.ts:86
+#: src/shell/statusMenu.ts:49
 msgid "Sync Settings"
 msgstr ""
 
-#: src/panel/statusMenu.ts:92
+#: src/shell/statusMenu.ts:53
 msgid "Upload"
 msgstr ""
 
-#: src/panel/statusMenu.ts:95
+#: src/shell/statusMenu.ts:54
 msgid "Download"
 msgstr ""
 
-#: src/panel/statusMenu.ts:99
+#: src/shell/statusMenu.ts:56
 msgid "Preferences"
 msgstr ""
 
-#: src/prefs/prefs.ts:32 src/prefs/prefs.ts:42
-msgid "Provider"
-msgstr ""
-
-#: src/prefs/prefs.ts:37
-msgid "Sync Provider"
-msgstr ""
-
-#: src/prefs/prefs.ts:38
-msgid "Select the cloud or local service to sync your settings with."
-msgstr ""
-
-#: src/prefs/prefs.ts:46
-msgid "GitHub"
-msgstr ""
-
-#: src/prefs/prefs.ts:46
-msgid "GitLab"
-msgstr ""
-
-#: src/prefs/prefs.ts:46 src/api/providers/local.ts:53
-msgid "Local"
-msgstr ""
-
-#: src/prefs/prefs.ts:58
-msgid "GitHub Settings"
-msgstr ""
-
-#: src/prefs/prefs.ts:59
-msgid ""
-"Create a secret Gist on gist.github.com and generate a personal access token."
-msgstr ""
-
-#: src/prefs/prefs.ts:62
-msgid "Gist ID"
-msgstr ""
-
-#: src/prefs/prefs.ts:71
-msgid "GitHub Token"
-msgstr ""
-
-#: src/prefs/prefs.ts:82
-msgid "GitLab Settings"
-msgstr ""
-
-#: src/prefs/prefs.ts:83
-msgid "Create a private snippet on gitlab.com and generate an access token."
-msgstr ""
-
-#: src/prefs/prefs.ts:86
-msgid "Snippet ID"
-msgstr ""
-
-#: src/prefs/prefs.ts:95
-msgid "GitLab Token"
-msgstr ""
-
-#: src/prefs/prefs.ts:106
-msgid "Local Backup Settings"
-msgstr ""
-
-#: src/prefs/prefs.ts:107
-msgid "Save and restore your configuration to/from a local JSON file."
-msgstr ""
-
-#: src/prefs/prefs.ts:112
-msgid "Backup File Location"
-msgstr ""
-
-#: src/prefs/prefs.ts:113
-msgid "No file selected"
-msgstr ""
-
-#: src/prefs/prefs.ts:117
-msgid "Browse…"
-msgstr ""
-
-#: src/prefs/prefs.ts:123
-msgid "Select Backup File Location"
-msgstr ""
-
-#: src/prefs/prefs.ts:127
-msgid "JSON files (*.json)"
-msgstr ""
-
-#: src/prefs/prefs.ts:173
-msgid "Synced Data"
-msgstr ""
-
-#: src/prefs/prefs.ts:178
-msgid "Synchronized Components"
-msgstr ""
-
-#: src/prefs/prefs.ts:179
-msgid "Choose which components will be uploaded and downloaded."
-msgstr ""
-
-#: src/prefs/prefs.ts:185
-msgid "Extensions"
-msgstr ""
-
-#: src/prefs/prefs.ts:186
-msgid "Sync all user extensions and their dconf configurations"
-msgstr ""
-
-#: src/prefs/prefs.ts:190
-msgid "Keybindings"
-msgstr ""
-
-#: src/prefs/prefs.ts:191
-msgid "Sync all GNOME Shell and GTK window/media keybindings"
-msgstr ""
-
-#: src/prefs/prefs.ts:195
-msgid "Tweaks"
-msgstr ""
-
-#: src/prefs/prefs.ts:196
-msgid "Sync GNOME desktop theme, font, interface and tweak settings"
-msgstr ""
-
-#: src/prefs/prefs.ts:228
-msgid "General"
-msgstr ""
-
-#: src/prefs/prefs.ts:233
-msgid "Behavior and Interface"
-msgstr ""
-
-#: src/prefs/prefs.ts:237
-msgid "Show Tray Icon"
-msgstr ""
-
-#: src/prefs/prefs.ts:238
-msgid "Display the sync status icon in the top panel"
-msgstr ""
-
-#: src/prefs/prefs.ts:244
-msgid "Show Notifications"
-msgstr ""
-
-#: src/prefs/prefs.ts:245
-msgid "Display desktop notifications on sync progress and errors"
-msgstr ""
-
-#: src/sync/index.ts:42
-msgid "Failed to apply sync data to current system."
-msgstr ""
-
-#: src/sync/index.ts:47
-msgid "Extensions are updated. Reloading Gnome Shell"
-msgstr ""
-
-#: src/sync/index.ts:49
-msgid "Extensions are updated. Please reload Gnome Shell"
-msgstr ""
-
-#: src/api/index.ts:55
-msgid "Could not save"
-msgstr ""
-
-#: src/api/index.ts:59
+#: src/shell/notifier.ts:26
 #, javascript-format
 msgid "Settings successfully saved to %s"
 msgstr ""
 
-#: src/api/index.ts:62
+#: src/shell/notifier.ts:27
 #, javascript-format
 msgid "Error occured while saving settings to %s. Please check the logs."
 msgstr ""
 
-#: src/api/index.ts:76
+#: src/shell/notifier.ts:30
+msgid "Extensions are updated. Please reload Gnome Shell"
+msgstr ""
+
+#: src/shell/notifier.ts:31
 #, javascript-format
 msgid "Error occured while reading settings from %s. Please check the logs."
 msgstr ""
 
-#: src/api/providers/github.ts:25 src/api/providers/gitlab.ts:23
-#, javascript-format
-msgid "failed to save data to %s. Missing credentials"
+#: src/shell/notifier.ts:41 src/prefs.ts:54
+msgid "Local"
 msgstr ""
 
-#: src/api/providers/github.ts:53 src/api/providers/gitlab.ts:42
-#, javascript-format
-msgid "failed to save data to %s. Server status: %s"
+#: src/prefs.ts:40 src/prefs.ts:50
+msgid "Provider"
 msgstr ""
 
-#: src/api/providers/github.ts:62 src/api/providers/gitlab.ts:51
-#, javascript-format
-msgid "failed to read data from %s. Missing credentials"
+#: src/prefs.ts:45
+msgid "Sync Provider"
 msgstr ""
 
-#: src/api/providers/github.ts:75 src/api/providers/gitlab.ts:64
-#, javascript-format
-msgid "failed to read data from %s. Server status: %s"
+#: src/prefs.ts:46
+msgid "Select the cloud or local service to sync your settings with."
 msgstr ""
 
-#: src/api/providers/github.ts:79 src/api/providers/gitlab.ts:68
-#, javascript-format
-msgid "failed to read data from %s. Empty response"
+#: src/prefs.ts:54
+msgid "GitHub"
 msgstr ""
 
-#: src/api/providers/local.ts:16
-msgid "Please select a backup file location from preferences"
+#: src/prefs.ts:54
+msgid "GitLab"
 msgstr ""
 
-#: src/api/providers/local.ts:20
-#, javascript-format
-msgid "Failed to backup settings. %s does not exist"
+#: src/prefs.ts:66
+msgid "GitHub Settings"
 msgstr ""
 
-#: src/api/providers/local.ts:31
-#, javascript-format
-msgid "Failed to read settings from backup. %s does not exist"
+#: src/prefs.ts:67
+msgid ""
+"Create a secret Gist on gist.github.com and generate a personal access token."
 msgstr ""
 
-#: src/api/providers/local.ts:38
-#, javascript-format
-msgid "Failed to read settings from backup. %s could not be read"
+#: src/prefs.ts:70
+msgid "Gist ID"
 msgstr ""
 
-#: src/api/providers/local.ts:42
-#, javascript-format
-msgid "Failed to read settings from backup. %s is corrupted"
+#: src/prefs.ts:79
+msgid "GitHub Token"
 msgstr ""
 
-#: src/api/providers/local.ts:48
-#, javascript-format
-msgid "%s is not a json file"
+#: src/prefs.ts:90
+msgid "GitLab Settings"
+msgstr ""
+
+#: src/prefs.ts:91
+msgid "Create a private snippet on gitlab.com and generate an access token."
+msgstr ""
+
+#: src/prefs.ts:94
+msgid "Snippet ID"
+msgstr ""
+
+#: src/prefs.ts:103
+msgid "GitLab Token"
+msgstr ""
+
+#: src/prefs.ts:114
+msgid "Local Backup Settings"
+msgstr ""
+
+#: src/prefs.ts:115
+msgid "Save and restore your configuration to/from a local JSON file."
+msgstr ""
+
+#: src/prefs.ts:120
+msgid "Backup File Location"
+msgstr ""
+
+#: src/prefs.ts:121
+msgid "No file selected"
+msgstr ""
+
+#: src/prefs.ts:125
+msgid "Browse…"
+msgstr ""
+
+#: src/prefs.ts:131
+msgid "Select Backup File Location"
+msgstr ""
+
+#: src/prefs.ts:135
+msgid "JSON files (*.json)"
+msgstr ""
+
+#: src/prefs.ts:181
+msgid "Synced Data"
+msgstr ""
+
+#: src/prefs.ts:186
+msgid "Synchronized Components"
+msgstr ""
+
+#: src/prefs.ts:187
+msgid "Choose which components will be uploaded and downloaded."
+msgstr ""
+
+#: src/prefs.ts:193
+msgid "Extensions"
+msgstr ""
+
+#: src/prefs.ts:194
+msgid "Sync all user extensions and their dconf configurations"
+msgstr ""
+
+#: src/prefs.ts:198
+msgid "Keybindings"
+msgstr ""
+
+#: src/prefs.ts:199
+msgid "Sync all GNOME Shell and GTK window/media keybindings"
+msgstr ""
+
+#: src/prefs.ts:203
+msgid "Tweaks"
+msgstr ""
+
+#: src/prefs.ts:204
+msgid "Sync GNOME desktop theme, font, interface and tweak settings"
+msgstr ""
+
+#: src/prefs.ts:232
+msgid "General"
+msgstr ""
+
+#: src/prefs.ts:237
+msgid "Behavior and Interface"
+msgstr ""
+
+#: src/prefs.ts:241
+msgid "Show Tray Icon"
+msgstr ""
+
+#: src/prefs.ts:242
+msgid "Display the sync status icon in the top panel"
+msgstr ""
+
+#: src/prefs.ts:248
+msgid "Show Notifications"
+msgstr ""
+
+#: src/prefs.ts:249
+msgid "Display desktop notifications on sync progress and errors"
 msgstr ""

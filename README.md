@@ -16,6 +16,8 @@ Syncs gnome shell keybindings, tweaks settings and extensions with their configu
 
 ### From [Git](https://github.com/richardnpaul/gnome-shell-extensions-sync)
 
+Building needs Node.js (>= 20) plus `glib-compile-schemas`, `msgfmt` and `zip`. On Debian/Ubuntu: `sudo apt install gettext libglib2.0-bin zip`. `npm run build` checks for them first and tells you what is missing.
+
 ```bash
 git clone https://github.com/richardnpaul/gnome-shell-extensions-sync.git
 cd ./gnome-shell-extensions-sync
@@ -46,21 +48,48 @@ You can install it from [**here**](https://extensions.gnome.org/extension/**/ext
 
 ## For Local
 
-1. Select a file that has read/write permission by your active user. (default backup file is in `~/.config/extensions-sync.json`)
+1. Select a local file that your user can read and write. The default backup file is `~/.config/extensions-sync.json`. Only local `file://` locations are accepted.
+
+## How It Works
+
+The extension itself only shows the panel menu and notifications. All sync work runs in a small separate app (`app/main.js` in the extension folder), which the extension talks to over D-Bus:
+
+- When the extension is enabled, it starts the app with `gjs -m <extension folder>/app/main.js`. The app runs in the background until the extension is disabled. It then finishes any sync in progress and exits. If the app has stopped (for example after a crash), the extension starts it again when you next upload or download.
+- The app reads and writes settings through GSettings, and installs or removes extensions through GNOME Shell's own `org.gnome.Shell.Extensions` D-Bus API, which shows Shell's usual install confirmation. Apart from starting the app itself, nothing is run as a separate program: no shell commands and no command-line tools.
+- Access tokens are stored in the GNOME Keyring (libsecret). They are never written to GSettings, sent over D-Bus, or logged.
+
+See [docs/architecture.md](docs/architecture.md) for details.
 
 ## Cli Usage
 
-You can trigger upload download operations using busctl.
+You can trigger upload and download operations with busctl while the extension is enabled (the app is running):
 
 ```sh
-busctl --user call org.gnome.Shell /com/github/richardnpaul/ExtensionsSync com.github.richardnpaul.ExtensionsSync save # uploads to server
-busctl --user call org.gnome.Shell /com/github/richardnpaul/ExtensionsSync com.github.richardnpaul.ExtensionsSync read # downloads to pc
+busctl --user call org.gnome.Shell.Extensions.ExtensionsSync /org/gnome/Shell/Extensions/ExtensionsSync org.gnome.Shell.Extensions.ExtensionsSync Save # uploads to the provider
+busctl --user call org.gnome.Shell.Extensions.ExtensionsSync /org/gnome/Shell/Extensions/ExtensionsSync org.gnome.Shell.Extensions.ExtensionsSync Read # downloads and applies
 ```
+
+## Security & Limitations
+
+- **Backups are treated as untrusted input.** Downloaded data is size-limited (5 MiB) and validated before anything is applied: extension UUIDs, settings paths and value types are checked against allow-lists and the installed schemas, and anything else is dropped with a warning.
+- **Only known settings are restored.** Keybindings and tweaks are limited to fixed lists of settings paths. Extension settings are restored only under the paths that the extension's own schemas declare, and only after that extension is installed.
+- **Custom keyboard shortcuts run commands.** A backup can contain custom shortcuts (`custom-keybindings`), and each one runs a command when pressed. Only download backups that you created, from a gist or snippet that only you can edit.
+- **Other extensions' settings are synced as-is.** If another extension stores a secret in its settings, that secret is uploaded to your provider too. Use a secret gist or a private snippet.
+- **This extension's own settings are never synced**, so a backup cannot change its provider, gist ID or backup location.
+- **Extensions are installed from extensions.gnome.org** through GNOME Shell, which may ask you to confirm each installation.
 
 ## Development
 
-- This extension is written in TypeScript and uses Rollup to compile into JavaScript.
-- Prerequisites: Node.js (>= 20) and Python (for `pre-commit` and `shexli`).
+- This extension is written in TypeScript and compiled with plain `tsc`: each `src/**/*.ts` file becomes one readable `dist/**/*.js` module. There is no bundler.
+- Prerequisites: Node.js (>= 20), Python (for `pre-commit` and `shexli`), and these system packages for the build, the app and prefs smoke tests, and translation extraction. On Debian/Ubuntu:
+
+  ```sh
+  sudo apt install dbus gettext gir1.2-adw-1 gir1.2-gtk-4.0 gir1.2-secret-1 gir1.2-soup-3.0 gjs gnome-shell gsettings-desktop-schemas libglib2.0-bin xvfb zip
+  ```
+
+  `npm run check:prerequisites` lists anything missing, with the package to install. The list lives in `scripts/prerequisites.mjs`, and npm checks the relevant part before `build`, `test:app`, `test:prefs` and `translations:extract`.
+
+- Source layout: `src/extension.ts` and `src/shell/` (GNOME Shell process), `src/prefs.ts` (preferences process), `src/app/` (the D-Bus app), and `src/shared/` (code safe in every process).
 
 ### Setup & Build
 
@@ -79,6 +108,8 @@ During development, run `npm run watch` to automatically recompile changed files
 - **Unit Tests & Coverage**: `npm test` (Vitest with 100% threshold enforcement)
 - **Mutation Testing**: `npm run test:mutation` (Stryker Mutator with 100% score enforcement)
 - **Code Formatting & Linting**: `pre-commit run --all-files` (or `npm run lint` / `npm run typecheck`)
+- **App Smoke Test**: `npm run build && npm run test:app` (starts the real app on a private session bus, checks its D-Bus interface, a Save, and that it exits cleanly)
+- **Architecture Invariants**: `npm run check:architecture` (no bundling, only the one app launch and no command-line tools, process import boundaries, D-Bus naming)
 - **Package & EGO Review Linting**:
 
   ```sh
@@ -133,12 +164,13 @@ During development, run `npm run watch` to automatically recompile changed files
 - **CI (`.github/workflows/ci.yml`)**:
   - Runs `pre-commit` on all pushes and pull requests.
   - Runs unit tests and coverage on all pushes and pull requests.
+  - Runs a clean build on a fresh runner on all pushes and pull requests. It installs only the packages from `node scripts/prerequisites.mjs --apt`, then runs the package build, the architecture invariant check, the D-Bus app smoke test, the LTR and RTL preferences smoke tests and the translation extraction.
   - Runs `shexli` extension review and uploads testable zip artifacts on PRs.
   - Runs Stryker mutation testing on PRs.
   - Validates conventional commits with Commitlint on PRs.
 - **Shell Compatibility Matrix (`.github/workflows/shell-matrix.yml`)**:
-  - Automated headless end-to-end smoke testing across GNOME Shell versions (45, 46, 47, and 48) using containerized environments (`schneegans/gnome-shell-pod`).
-  - Verifies extension installation, enables it via D-Bus, asserts `ACTIVE` state, and captures virtual framebuffer screenshots.
+  - Automated headless end-to-end smoke testing across GNOME Shell versions (47 to 51) using containerized environments (`gnome-shell-pod`).
+  - Verifies extension installation, enables it, asserts `ACTIVE` state, checks that the sync app is running and idle, and checks that disabling the extension makes the app exit.
 - **Releases (`.github/workflows/release.yml`)**:
   - Triggered on tag push (e.g. `v20`) or manual workflow dispatch.
   - Automatically packages the extension zip, generates CycloneDX SBOM, computes SHA-256 checksums, and signs GitHub Artifact Attestations.
