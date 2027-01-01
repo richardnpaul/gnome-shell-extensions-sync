@@ -84,6 +84,49 @@ jobs:
           path: coverage/
           if-no-files-found: ignore
 
+  clean-build:
+    name: Clean Build & Smoke Tests (documented prerequisites only)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.node_version }}
+          cache: 'npm'
+
+      # Installs exactly the list in scripts/prerequisites.mjs (also shown in the
+      # README), so a tool missing from that list fails this job.
+      - name: Install the documented system prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $(node scripts/prerequisites.mjs --apt)
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Check prerequisites
+        run: npm run check:prerequisites
+
+      - name: Build extension package
+        run: npm run build:package
+
+      - name: Check architecture invariants (Gate 6)
+        run: npm run check:architecture
+
+      - name: Run app smoke test
+        run: npm run test:app
+
+      - name: Run preferences smoke tests (LTR and RTL)
+        run: |
+          npm run test:prefs
+          npm run test:prefs:rtl
+
+      - name: Extract translatable strings
+        run: npm run translations:extract
+
   shexli:
     name: Shexli Review & Linting
     runs-on: ubuntu-latest

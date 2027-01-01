@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -36,10 +36,15 @@ for (const targetBase of targetBases) {
     const fullPoPath = path.join(poDir, poFile);
 
     try {
-      execSync(`msgfmt -o "${outFile}" "${fullPoPath}"`, { stdio: 'inherit' });
+      execFileSync('msgfmt', ['-o', outFile, fullPoPath], { stdio: 'inherit' });
       console.log(`Compiled translation: ${poFile} -> ${path.relative(rootDir, outFile)}`);
     } catch (err) {
-      console.error(`Failed to compile ${poFile}:`, err);
+      if (err.code === 'ENOENT') {
+        console.error('msgfmt not found. Install gettext (Debian/Ubuntu: sudo apt install gettext).');
+        console.error('Run `npm run check:prerequisites` to see everything the build needs.');
+      } else {
+        console.error(`Failed to compile ${poFile}: ${err.message}`);
+      }
       process.exit(1);
     }
   }

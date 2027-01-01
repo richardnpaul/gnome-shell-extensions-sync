@@ -1,141 +1,222 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import SyncExtension from '@esync/extension';
-import { SyncEvent } from '@esync/api/types';
-import * as shell from '@esync/shell';
-import { Settings, DBus, DBusExportedObject } from '@gi-types/gio2';
-import { Sync } from '@esync/sync';
-import { StatusMenu } from '@esync/panel/statusMenu';
-import { Api } from '@esync/api';
-import { Data } from '@esync/data';
-import { CredentialMigrator } from '@esync/platform/credentials/credentialMigration';
-import { SecretCredentialStore } from '@esync/platform/credentials/secretCredentialStore';
-import { InMemoryCredentialStore } from '@esync/platform/credentials/inMemoryCredentialStore';
+import SyncExtension from '../src/extension.js';
+import { Operation, OperationResult } from '../src/shared/dbus.js';
 
-describe('extension', () => {
-  let mockSettings: Settings;
+const mocks = vi.hoisted(() => ({
+  launcher: { start: vi.fn(), stop: vi.fn() },
+  client: { connect: vi.fn(), save: vi.fn(), read: vi.fn(), destroy: vi.fn(), running: true },
+  menu: { setBusy: vi.fn(), destroy: vi.fn() },
+  notifier: { notify: vi.fn() },
+  ctor: { launcher: vi.fn(), client: vi.fn(), menu: vi.fn(), notifier: vi.fn() },
+}));
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    DBusExportedObject.lastExported = null;
-    mockSettings = new Settings({
-      provider: 0,
-      'show-tray-icon': true,
-      'data-providers': 7,
-    });
-    vi.spyOn(shell, 'getCurrentExtensionSettings').mockReturnValue(mockSettings);
+vi.mock('../src/shell/appLauncher.js', () => ({
+  AppLauncher: vi.fn(function (path: string) {
+    mocks.ctor.launcher(path);
+    return mocks.launcher;
+  }),
+}));
+vi.mock('../src/shell/syncClient.js', () => ({
+  SyncClient: vi.fn(function (listener: unknown) {
+    mocks.ctor.client(listener);
+    return mocks.client;
+  }),
+}));
+vi.mock('../src/shell/statusMenu.js', () => ({
+  StatusMenu: vi.fn(function (path: string, settings: unknown, actions: unknown) {
+    mocks.ctor.menu(path, settings, actions);
+    return mocks.menu;
+  }),
+}));
+vi.mock('../src/shell/notifier.js', () => ({
+  Notifier: vi.fn(function (settings: unknown) {
+    mocks.ctor.notifier(settings);
+    return mocks.notifier;
+  }),
+}));
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const deferred = () => {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
+const enable = () => {
+  const extension = new SyncExtension({ path: '/ext', uuid: 'extensions-sync@richardnpaul.github.com' } as any);
+  extension.enable();
+  const actions = mocks.ctor.menu.mock.calls[0][2];
+  const listener = mocks.ctor.client.mock.calls[0][0];
+  return { extension, actions, listener };
+};
+
+beforeEach(() => {
+  mocks.launcher.start.mockResolvedValue(undefined);
+  mocks.client.connect.mockResolvedValue(undefined);
+  mocks.client.save.mockResolvedValue(undefined);
+  mocks.client.read.mockResolvedValue(undefined);
+  mocks.client.running = true;
+});
+
+describe('SyncExtension', () => {
+  it('does nothing in the constructor', () => {
+    new SyncExtension({ path: '/ext' } as any);
+    expect(mocks.ctor.launcher).not.toHaveBeenCalled();
+    expect(mocks.ctor.menu).not.toHaveBeenCalled();
   });
 
-  it('initializes extension and sets current extension', () => {
-    const initTranslationsSpy = vi.spyOn(SyncExtension.prototype, 'initTranslations');
-    const logSpy = vi.spyOn(globalThis as any, 'log');
-    const ext = new SyncExtension({ uuid: 'extensions-sync@richardnpaul.github.com' });
-    expect(initTranslationsSpy).toHaveBeenCalled();
-    expect(shell.getCurrentExtension()).toBe(ext);
-    expect(logSpy).toHaveBeenCalledWith('[extensions-sync] [extension] extension is initialized');
+  it('enable wires translations, settings, launcher, client, notifier and menu, and starts the app', () => {
+    const { extension } = enable();
+    const settings = (extension as any).settings;
+    expect((extension as any).initTranslations).toHaveBeenCalled();
+    expect(mocks.ctor.launcher).toHaveBeenCalledWith('/ext');
+    expect(mocks.launcher.start).toHaveBeenCalledTimes(1);
+    expect(mocks.client.connect).toHaveBeenCalled();
+    expect(mocks.ctor.notifier).toHaveBeenCalledWith(settings);
+    expect(mocks.ctor.menu).toHaveBeenCalledWith('/ext', settings, expect.anything());
   });
 
-  it('save and read do nothing before enable is called', () => {
-    const ext = new SyncExtension({ uuid: 'extensions-sync@richardnpaul.github.com' });
-    expect(() => ext.save()).not.toThrow();
-    expect(() => ext.read()).not.toThrow();
+  it('forwards busy changes to the menu and results to the notifier', () => {
+    const { listener } = enable();
+    listener.onBusyChanged(true);
+    expect(mocks.menu.setBusy).toHaveBeenCalledWith(true);
+    listener.onFinished(Operation.READ, OperationResult.SUCCESS);
+    expect(mocks.notifier.notify).toHaveBeenCalledWith(Operation.READ, OperationResult.SUCCESS);
   });
 
-  describe('enable and disable lifecycle', () => {
-    it('enables all subsystems and exports dbus interface if xml is loaded', () => {
-      const logSpy = vi.spyOn(globalThis as any, 'log');
-      const loadXmlSpy = vi.spyOn(shell, 'loadInterfaceXML').mockReturnValue('<node>interface</node>');
-      const wrapSpy = vi.spyOn(DBusExportedObject, 'wrapJSObject');
-      const setCurrentExtensionSpy = vi.spyOn(shell, 'setCurrentExtension');
-      const syncStartSpy = vi.spyOn(Sync.prototype, 'start');
-      const syncStopSpy = vi.spyOn(Sync.prototype, 'stop');
-      const menuShowSpy = vi.spyOn(StatusMenu.prototype, 'show');
-      const menuHideSpy = vi.spyOn(StatusMenu.prototype, 'hide');
-      const menuDestroySpy = vi.spyOn(StatusMenu.prototype, 'destroy');
-      const apiDestroySpy = vi.spyOn(Api.prototype, 'destroy');
-      const dataDestroySpy = vi.spyOn(Data.prototype, 'destroy');
-      const migrateSpy = vi.spyOn(CredentialMigrator.prototype, 'migrate').mockResolvedValue(undefined);
+  it('ignores client events after disable', () => {
+    const { extension, listener } = enable();
+    extension.disable();
+    listener.onBusyChanged(true);
+    listener.onFinished(Operation.READ, OperationResult.SUCCESS);
+    expect(mocks.menu.setBusy).not.toHaveBeenCalled();
+    expect(mocks.notifier.notify).not.toHaveBeenCalled();
+  });
 
-      const ext = new SyncExtension({ uuid: 'extensions-sync@richardnpaul.github.com' });
-      setCurrentExtensionSpy.mockClear();
-      ext.enable();
+  it('upload and download call the running app directly', async () => {
+    const { actions } = enable();
+    await actions.upload();
+    await actions.download();
+    expect(mocks.client.save).toHaveBeenCalledTimes(1);
+    expect(mocks.client.read).toHaveBeenCalledTimes(1);
+    expect(mocks.launcher.start).toHaveBeenCalledTimes(1);
+    expect(mocks.notifier.notify).not.toHaveBeenCalled();
+  });
 
-      expect(migrateSpy).toHaveBeenCalled();
-      expect(setCurrentExtensionSpy).toHaveBeenCalledWith(ext);
-      expect(loadXmlSpy).toHaveBeenCalledWith('com.github.richardnpaul.ExtensionsSync');
-      expect(wrapSpy).toHaveBeenCalledWith('<node>interface</node>', ext);
-      expect(DBusExportedObject.lastExported).toEqual({
-        connection: DBus.session,
-        path: '/com/github/richardnpaul/ExtensionsSync',
-      });
-      expect(syncStartSpy).toHaveBeenCalled();
-      expect(menuShowSpy).toHaveBeenCalled();
-      expect(logSpy).toHaveBeenCalledWith('[extensions-sync] [extension] extension is enabled');
-      expect((ext as any).dbus).toBeDefined();
-      expect((ext as any).credentialStore).toBeInstanceOf(SecretCredentialStore);
+  it('starts the app first when it is not running, then calls it', async () => {
+    const { actions } = enable();
+    mocks.client.running = false;
+    const started = deferred();
+    mocks.launcher.start.mockReturnValue(started.promise);
+    const request = actions.upload();
+    await flush();
+    expect(mocks.launcher.start).toHaveBeenCalledTimes(2);
+    expect(mocks.client.save).not.toHaveBeenCalled();
+    started.resolve();
+    await request;
+    expect(mocks.client.save).toHaveBeenCalledTimes(1);
+  });
 
-      const saveSpy = vi.fn();
-      const readSpy = vi.fn();
-      (ext as any).eventEmitter.on(SyncEvent.SAVE, saveSpy);
-      (ext as any).eventEmitter.on(SyncEvent.READ, readSpy);
+  it('notifies a failure when the app cannot be started', async () => {
+    const { actions } = enable();
+    mocks.client.running = false;
+    mocks.launcher.start.mockRejectedValue(new Error('the sync app exited with status 1'));
+    await actions.download();
+    expect(mocks.client.read).not.toHaveBeenCalled();
+    expect(mocks.notifier.notify).toHaveBeenCalledWith(Operation.READ, OperationResult.FAILURE);
+    expect(console.warn).toHaveBeenCalledWith(
+      '[extensions-sync] [extension] read request failed: Error: the sync app exited with status 1',
+    );
+  });
 
-      ext.save();
-      expect(saveSpy).toHaveBeenCalled();
+  it('notifies a failure when the app call fails', async () => {
+    const { actions } = enable();
+    mocks.client.read.mockRejectedValue(new Error('ServiceUnknown'));
+    await actions.download();
+    expect(mocks.notifier.notify).toHaveBeenCalledWith(Operation.READ, OperationResult.FAILURE);
+    expect(console.warn).toHaveBeenCalledWith(
+      '[extensions-sync] [extension] read request failed: Error: ServiceUnknown',
+    );
+  });
 
-      ext.read();
-      expect(readSpy).toHaveBeenCalled();
+  it('stays quiet when the app is already busy', async () => {
+    const { actions } = enable();
+    mocks.client.save.mockRejectedValue(
+      new Error('GDBus.Error:org.gnome.Shell.Extensions.ExtensionsSync.Error.Busy: in progress'),
+    );
+    await actions.upload();
+    expect(mocks.notifier.notify).not.toHaveBeenCalled();
+    expect(console.warn).not.toHaveBeenCalled();
+  });
 
-      // Disable
-      const dbusUnexportSpy = vi.spyOn((ext as any).dbus, 'unexport');
-      ext.disable();
+  it('opens preferences from the menu', () => {
+    const { extension, actions } = enable();
+    actions.preferences();
+    expect((extension as any).openPreferences).toHaveBeenCalled();
+  });
 
-      expect(syncStopSpy).toHaveBeenCalled();
-      expect(menuDestroySpy).toHaveBeenCalled();
-      expect(apiDestroySpy).toHaveBeenCalled();
-      expect(dataDestroySpy).toHaveBeenCalled();
-      expect(menuHideSpy).toHaveBeenCalled();
-      expect(dbusUnexportSpy).toHaveBeenCalled();
-      expect(logSpy).toHaveBeenCalledWith('[extensions-sync] [extension] extension is disabled');
-      expect((ext as any).dbus).toBeUndefined();
-      expect((ext as any).sync).toBeUndefined();
-      expect((ext as any).statusMenu).toBeUndefined();
-      expect((ext as any).api).toBeUndefined();
-      expect((ext as any).data).toBeUndefined();
-      expect((ext as any).eventEmitter).toBeUndefined();
-    });
+  it('ignores menu actions after disable', async () => {
+    const { extension, actions } = enable();
+    extension.disable();
+    await actions.upload();
+    expect(mocks.client.save).not.toHaveBeenCalled();
+    expect(console.warn).not.toHaveBeenCalled();
+  });
 
-    it('enables without dbus export if loadInterfaceXML returns null', () => {
-      vi.spyOn(shell, 'loadInterfaceXML').mockReturnValue(null);
-      const ext = new SyncExtension({ uuid: 'extensions-sync@richardnpaul.github.com' });
-      ext.enable();
+  it('drops a failure that arrives after disable, without logging or notifying', async () => {
+    const { extension, actions } = enable();
+    const call = deferred();
+    mocks.client.save.mockReturnValue(call.promise);
+    const request = actions.upload();
+    await flush();
+    extension.disable();
+    call.reject(new Error('ServiceUnknown'));
+    await expect(request).resolves.toBeUndefined();
+    expect(mocks.notifier.notify).not.toHaveBeenCalled();
+    expect(console.warn).not.toHaveBeenCalled();
+  });
 
-      expect((ext as any).dbus).toBeUndefined();
+  it('logs start and connection failures without throwing', async () => {
+    mocks.launcher.start.mockRejectedValue(new Error('gjs not found'));
+    mocks.client.connect.mockRejectedValue(new Error('no bus'));
+    enable();
+    await flush();
+    expect(console.warn).toHaveBeenCalledWith(
+      '[extensions-sync] [extension] cannot start the sync app: Error: gjs not found',
+    );
+    expect(console.warn).toHaveBeenCalledWith(
+      '[extensions-sync] [extension] cannot connect to the sync app: Error: no bus',
+    );
+  });
 
-      // Disable without dbus should not throw
-      expect(() => ext.disable()).not.toThrow();
-    });
+  it('does not log a start abandoned by disable', async () => {
+    const started = deferred();
+    mocks.launcher.start.mockReturnValue(started.promise);
+    const { extension } = enable();
+    extension.disable();
+    started.reject(new Error('the sync app launch was cancelled'));
+    await flush();
+    expect(console.warn).not.toHaveBeenCalled();
+  });
 
-    it('handles migration error cleanly during enable', async () => {
-      const logSpy = vi.spyOn(globalThis as any, 'log');
-      vi.spyOn(CredentialMigrator.prototype, 'migrate').mockRejectedValueOnce(new Error('Migration failed'));
-      const ext = new SyncExtension({ uuid: 'extensions-sync@richardnpaul.github.com' });
-      ext.enable();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(logSpy).toHaveBeenCalledWith(
-        expect.stringContaining('credential migration error: Error: Migration failed'),
-      );
-    });
+  it('disable tears everything down and asks the app to quit', () => {
+    const { extension } = enable();
+    extension.disable();
+    expect(mocks.menu.destroy).toHaveBeenCalled();
+    expect(mocks.client.destroy).toHaveBeenCalled();
+    expect(mocks.launcher.stop).toHaveBeenCalledTimes(1);
+    expect((extension as any).settings).toBeNull();
+    expect((extension as any).statusMenu).toBeUndefined();
+    expect((extension as any).client).toBeUndefined();
+    expect((extension as any).launcher).toBeUndefined();
+    expect((extension as any).notifier).toBeUndefined();
+  });
 
-    it('uses provided credentialStore when passed to enable', () => {
-      const ext = new SyncExtension({ uuid: 'extensions-sync@richardnpaul.github.com' });
-      const customStore = new InMemoryCredentialStore();
-      ext.enable(customStore);
-      expect((ext as any).credentialStore).toBe(customStore);
-      ext.disable();
-    });
-
-    it('disable when already disabled does not throw', () => {
-      const ext = new SyncExtension({ uuid: 'extensions-sync@richardnpaul.github.com' });
-      expect(() => ext.disable()).not.toThrow();
-    });
+  it('disable without enable is safe', () => {
+    expect(() => new SyncExtension({ path: '/ext' } as any).disable()).not.toThrow();
   });
 });

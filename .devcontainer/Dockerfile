@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gir1.2-adw-1 \
     gir1.2-gtk-4.0 \
     gir1.2-soup-3.0 \
+    gir1.2-secret-1 \
     xvfb \
     dbus-x11 \
     dbus-user-session \

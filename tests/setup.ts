@@ -1,3 +1,11 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-(globalThis as any).log = (msg: string) => msg;
-(globalThis as any)._ = (msg: string) => msg;
+import { beforeEach, vi } from 'vitest';
+import { FakeSubprocess, fakeNameWatches } from './mocks/gio.js';
+
+// GJS logs through `console`; keep test output quiet while still allowing assertions.
+beforeEach(() => {
+  vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  fakeNameWatches.clear();
+  FakeSubprocess.spawned = [];
+  FakeSubprocess.spawnError = null;
+});

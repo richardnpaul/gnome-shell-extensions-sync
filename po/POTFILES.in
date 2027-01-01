@@ -1,6 +1,4 @@
 resources/schemas/org.gnome.shell.extensions.extensions-sync.gschema.xml
-src/extension.ts
-src/panel/statusMenu.ts
-src/prefs/prefs.ts
-src/sync/index.ts
-src/api/index.ts
+src/prefs.ts
+src/shell/notifier.ts
+src/shell/statusMenu.ts

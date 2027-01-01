@@ -26,19 +26,26 @@ Modern GNOME Shell extensions run as native ECMAScript Modules (ESM) with separa
 
 ### Modular Architecture Over Monoliths
 
-Do not place all extension functionality in a single large file. Structure your codebase into clean modules:
+Do not place all extension functionality in a single large file, and do not bundle the build into one file: EGO reviewers ask for readable, per-module output (`tsc` emits one `.js` per `.ts`). Keep the logic out of the Shell process entirely: put it in a separate app that the extension talks to over D-Bus.
 
 ```
 src/
-├── extension.ts          # Extension subclass: lifecycle orchestration only
-├── prefs/
-│   ├── prefs.ts          # ExtensionPreferences subclass
-│   └── prefsViewModel.ts # View-model & UI state management
-├── panel/                # UI widgets & panel status buttons
-├── platform/             # OS & desktop adapters (D-Bus, Settings, GSettings)
-├── core/                 # Business logic, state models, and ports
-└── utils/                # General helpers, disposables, and formatters
+├── extension.ts   # Extension subclass: lifecycle orchestration only
+├── prefs.ts       # ExtensionPreferences subclass (GTK4/Adw process)
+├── shell/         # Shell-process UI and the D-Bus client (St, PanelMenu, Main)
+├── app/           # Separate GJS process (Gio.Application): all sync logic
+└── shared/        # Constants and helpers safe to import from any process
 ```
+
+### Three Processes, Three Library Sets
+
+| Process     | Entry                    | May import                                    | Must not import                                              |
+| ----------- | ------------------------ | --------------------------------------------- | ------------------------------------------------------------ |
+| Shell       | `extension.js`, `shell/` | `St`, `Clutter`, Shell `resource:///` modules | `Gtk`, `Adw`, `Soup`, `Secret`, `app/`                       |
+| Preferences | `prefs.js`               | `Gtk`, `Adw`                                  | `St`, `Clutter`, `Meta`, `Shell`, `app/`, `shell/`           |
+| App         | `app/main.js`            | `Gio`, `GLib`, `Soup`, `Secret`               | `St`, `Gtk`, `Adw`, any `resource:///org/gnome/shell` module |
+
+The extension starts the app in `enable()` with a literal argv: ``Gio.Subprocess.new(['gjs', '-m', `${path}/app/main.js`], Gio.SubprocessFlags.NONE)``. It is a unique `Gio.Application`, so a second copy only activates the running one and exits. The two talk only over D-Bus. `disable()` calls the app's `Quit` method, and the app finishes any running sync before it exits. The app also quits if `org.gnome.Shell` disappears, so it cannot be orphaned. It exports its object in `vfunc_dbus_register`, so the interface exists before the bus name is owned, and `app/main.js` starts with `#!@GJS@ -m`. shexli follows a spawned `gjs -m` module, so `app/` counts as reachable (EGO-P-007).
 
 ---
 
@@ -140,26 +147,26 @@ Extensions are in-process plugins to the desktop environment. Spawning CLI utili
 Use native GJS `Gio.DBus.session` calls to interact with desktop services:
 
 ```typescript
-import { AsyncResult, DBus, DBusCallFlags } from '@gi-types/gio2';
-import { Variant } from '@gi-types/glib2';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 
 // Calling org.gnome.Shell.Extensions natively over D-Bus
 async function listExtensionsViaDBus(): Promise<string[]> {
   return new Promise((resolve, reject) => {
-    DBus.session.call(
+    Gio.DBus.session.call(
       'org.gnome.Shell.Extensions',
       '/org/gnome/Shell/Extensions',
       'org.gnome.Shell.Extensions',
       'ListExtensions',
       null,
       null,
-      DBusCallFlags.NONE,
+      Gio.DBusCallFlags.NONE,
       -1,
       null,
-      (connection, res: AsyncResult) => {
+      (connection, res) => {
         try {
-          const reply = connection.call_finish(res);
-          const [dict] = reply.deep_unpack() as [Record<string, { type: Variant }>];
+          const reply = connection.call_finish(res)!;
+          const [dict] = reply.deep_unpack() as [Record<string, { type: GLib.Variant }>];
           // type 2 corresponds to ExtensionType.PER_USER
           const userUuids = Object.keys(dict).filter((uuid) => dict[uuid].type.deep_unpack() === 2);
           resolve(userUuids);
@@ -172,20 +179,18 @@ async function listExtensionsViaDBus(): Promise<string[]> {
 }
 ```
 
-### Direct Subprocess Execution (When Necessary)
+### No Shell Commands or CLI Tools (This Project)
 
-If executing an external binary is genuinely required (e.g., custom tool or compiler), execute the binary directly using array arguments without shell interpretation:
+The only process this project starts is its own bundled GJS app (see section 1). Nothing runs a shell or a CLI tool: no `bash -c`, `GLib.spawn_command_line_*`, `Util.spawn*` or `trySpawn*`. Use the native APIs instead: GSettings and `GLib.KeyFile` in place of `dconf dump/load`, the Shell `org.gnome.Shell.Extensions` D-Bus API in place of `gnome-extensions`, and `Gio.File` in place of `unzip`/`cp`. `npm run check:architecture` (Gate 6) enforces this, and allows exactly one literal `gjs -m <ext>/app/main.js` launch.
+
+When a process really must be started, pass an argv array and never `bash -c`:
 
 ```typescript
-// ❌ WRONG: Vulnerable to shell injection and unnecessary process overhead
-await execute(`external-tool --arg "${userInput}"`);
+// ❌ WRONG: Vulnerable to shell injection
+GLib.spawn_command_line_async(`external-tool --arg "${userInput}"`);
 
-// ✅ CORRECT: Direct binary execution with argv array
-const process = new Gio.Subprocess({
-  argv: ['external-tool', '--arg', userInput],
-  flags: Gio.SubprocessFlags.STDOUT_PIPE,
-});
-process.init(null);
+// ✅ LESS WRONG: argv array, no shell interpretation
+const proc = Gio.Subprocess.new(['external-tool', '--arg', userInput], Gio.SubprocessFlags.STDOUT_PIPE);
 ```
 
 ---
@@ -245,4 +250,8 @@ if (this.sourceId !== undefined) {
 - [ ] Are all signal handler IDs tracked and disconnected in `disable()`?
 - [ ] Are all `timeout_add` / `idle_add` sources tracked and removed in `disable()`?
 - [ ] Are all desktop state interactions performed via D-Bus / GSettings rather than CLI subprocesses?
-- [ ] Are external binary executions parameterized via `argv` arrays without `bash -c`?
+- [ ] Is the only spawn the literal `gjs -m <ext>/app/main.js` launch, with no shell commands or CLI tools anywhere?
+- [ ] Does the app quit cleanly on `disable()` (D-Bus `Quit`), and can it never outlive GNOME Shell?
+- [ ] Is the build per-file (`tsc`, no bundler), with relative imports ending in `.js`?
+- [ ] Does all non-UI logic live in the `app/` process rather than in `extension.js`?
+- [ ] Is all remote or file input (gists, snippets, backup files) validated against allow-lists and size limits before use?

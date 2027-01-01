@@ -95,6 +95,10 @@ jobs:
         if: steps.version_check.outputs.should_release == 'true'
         run: npm run build:package
 
+      - name: Check architecture invariants (Gate 6)
+        if: steps.version_check.outputs.should_release == 'true'
+        run: npm run check:architecture
+
       - name: Generate CycloneDX SBOM
         if: steps.version_check.outputs.should_release == 'true'
         run: npm run sbom

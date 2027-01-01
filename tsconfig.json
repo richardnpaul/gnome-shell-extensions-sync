@@ -1,21 +1,19 @@
 {
   "compilerOptions": {
-    "lib": ["ES2017"],
-    "target": "ES2017",
-    "strict": true,
-    "noImplicitAny": false,
-    "strictNullChecks": true,
-    "noImplicitThis": true,
-    "alwaysStrict": true,
-    "allowJs": true,
-    "strictPropertyInitialization": false,
-    "baseUrl": "./src/",
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "rootDir": "./src",
     "outDir": "./dist",
-    "moduleResolution": "Node",
-    "paths": {
-      "@esync/*": ["./*"]
-    },
-    "skipLibCheck": true
+    "strict": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "sourceMap": false,
+    "removeComments": false,
+    "newLine": "lf",
+    "types": []
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*.ts"]
 }
