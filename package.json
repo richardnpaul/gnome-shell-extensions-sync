@@ -25,6 +25,7 @@
     "sbom": "mkdir -p dist && npm sbom --sbom-format cyclonedx > dist/extensions-sync@richardnpaul.github.com.sbom.json",
     "test": "vitest run --coverage",
     "pretest:app": "node scripts/prerequisites.mjs test:app",
+    "pretranslations:extract": "node scripts/prerequisites.mjs translations",
     "test:app": "env GSETTINGS_BACKEND=memory dbus-run-session -- gjs -m scripts/test-app.js",
     "test:mutation": "stryker run",
     "test:nested": "dbus-run-session -- gnome-shell --devkit",
@@ -33,7 +34,6 @@
     "pretest:prefs:rtl": "node scripts/prerequisites.mjs test:prefs",
     "test:prefs:rtl": "xvfb-run -a npm run prefs -- --check --rtl",
     "test:watch": "vitest",
-    "pretranslations:extract": "node scripts/prerequisites.mjs translations",
     "translations:extract": "xgettext --from-code=UTF-8 --output=po/extensions-sync@richardnpaul.github.com.pot --package-name=\"Extensions Sync\" --package-version=\"1\" --msgid-bugs-address=\"https://github.com/richardnpaul/gnome-shell-extensions-sync/issues\" --keyword=_ --language=JavaScript src/shell/statusMenu.ts src/shell/notifier.ts src/prefs.ts",
     "typecheck": "tsc --noEmit",
     "watch": "tsc -p tsconfig.build.json --watch"
