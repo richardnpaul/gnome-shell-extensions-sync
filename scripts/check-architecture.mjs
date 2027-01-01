@@ -29,7 +29,8 @@ for (const name of Object.keys(deps)) {
     violations.push(`package.json: bundler/minifier dependency "${name}" is not allowed`);
   }
 }
-if (!/^tsc\b|&& tsc\b/.test(pkg.scripts['build:ts'] ?? '')) {
+const buildSteps = (pkg.scripts['build:ts'] ?? '').split('&&').map((step) => step.trim());
+if (!buildSteps.some((step) => /^tsc(?:\s|$)/.test(step))) {
   violations.push('package.json: build:ts must compile with plain tsc');
 }
 
